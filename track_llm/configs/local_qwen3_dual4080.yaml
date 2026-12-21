@@ -1,0 +1,75 @@
+# Local validation config: Dual RTX 4080 16GB (non-P2P) + Qwen3 / Qwen3.5 Dense (4B-9B)
+# GPU 0 runs vLLM rollout inference; GPU 1 runs Dr.GRPO LoRA training.
+# LoRA adapters sync via /dev/shm (RAM tmpfs) to avoid disk I/O and cross-GPU P2P.
+
+experiment:
+  name: "goat_llm_drgrpo_local_qwen3"
+  format_id: "goat_2005_04"
+  seed: 42
+
+hardware:
+  topology: "dual_gpu_split_non_p2p"
+  p2p_enabled: false
+  inference_gpu: 0          # RTX 4080 16GB -> vLLM server
+  trainer_gpu: 1            # RTX 4080 SUPER 16GB -> Dr.GRPO LoRA trainer
+  lora_sync_dir: "/dev/shm/ygo_goat_lora_sync"
+  lora_sync_atomic_rename: true
+
+model:
+  family: "qwen3_dense"     # Local validation family: Qwen3 / Qwen3.5 Dense (4B-9B)
+  model_name: "Qwen/Qwen3-8B"
+  supported_local_range: "Qwen3 / Qwen3.5 4B-9B Dense"
+  dtype: "bfloat16"
+  trust_remote_code: false
+
+vllm:
+  device: "cuda:0"
+  host: "127.0.0.1"
+  port: 8000
+  tensor_parallel_size: 1
+  gpu_memory_utilization: 0.85
+  max_model_len: 4096
+  enable_lora: true
+  max_lora_rank: 32
+  lora_adapter_name: "goat_policy"
+  enforce_eager: false
+
+lora:
+  r: 32
+  alpha: 64
+  target_modules: "all-linear"
+  dropout: 0.05
+  bias: "none"
+
+dr_grpo:
+  algorithm: "dr_grpo"
+  decomposition: "step_level"
+  response_mask: 1          # Loss computed strictly on generated assistant tokens (response_mask=1)
+  remove_length_bias: true
+  remove_std_normalization: true
+  clip_low: 0.2
+  clip_high: 0.28
+  kl_beta: 0.02
+  max_think_tokens: 384
+  max_answer_tokens: 64
+  batch_prompts: 8
+  G: 8                      # Group size (rollouts per prompt)
+  learning_rate: 1.0e-5
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+  gradient_checkpointing: true
+  optimizer: "paged_adamw_8bit"
+  temperature: 0.8
+  top_p: 0.95
+
+env:
+  view_mode: "player"       # Strict PlayerView only; never "god"
+  auto_resolve_single_action: true
+  num_workers: 16
+  worker_start_method: "spawn"
+
+checkpointing:
+  output_dir: "checkpoints/track_llm/local_qwen3"
+  save_every_steps: 50
+  keep_last_n: 5
+  log_dir: "logs/track_llm/local_qwen3"

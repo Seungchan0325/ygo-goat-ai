@@ -1,0 +1,66 @@
+# Phase 0 Asset Pin Manifest for ygo-goat-ai (2005.04 GOAT Format)
+# Populate pinned_commit and sha256 hashes during Phase 0-B on WSL2 ext4
+# using core/scripts/fetch_goat_assets.py.
+
+manifest_version: "0.1.0"
+format_id: "goat_2005_04"
+
+repositories:
+  - name: "ygopro-core"
+    url: "https://github.com/edo9300/ygopro-core.git"
+    branch_or_tag: "v11.0"
+    recurse_submodules: true
+    local_path: "core/assets/ygopro-core"
+    pinned_commit: "TBD_PHASE_0B"
+    sha256: null
+    target_files:
+      - "ocgapi.h"
+      - "ocgapi_types.h"
+      - "ocgapi_constants.h"
+      - "premake5.lua"
+    notes: "C++17, Premake5 build system, bundled Lua 5.4.7 git submodule. Must clone with --recurse-submodules."
+
+  - name: "BabelCDB"
+    url: "https://github.com/ProjectIgnis/BabelCDB.git"
+    branch_or_tag: "master"
+    recurse_submodules: false
+    local_path: "core/assets/BabelCDB"
+    pinned_commit: "TBD_PHASE_0B"
+    sha256: null
+    target_files:
+      - "cards.cdb"
+      - "goat-entries.cdb"
+    notes: "SQLite3 card databases; load cards.cdb first then overlay goat-entries.cdb. Live mirrors: DeltaBagooska, DeltaPuppetOfStrings."
+
+  - name: "CardScripts"
+    url: "https://github.com/ProjectIgnis/CardScripts.git"
+    branch_or_tag: "master"
+    recurse_submodules: false
+    local_path: "core/assets/CardScripts"
+    pinned_commit: "TBD_PHASE_0B"
+    sha256: null
+    target_files:
+      - "constant.lua"
+      - "utility.lua"
+      - "proc_fusion.lua"
+      - "goat"
+      - "official"
+      - "unofficial"
+    notes: "Script lookup order: goat/ -> official/ -> unofficial/ -> root; try c<id>.lua before c<alias>.lua."
+
+  - name: "LFLists"
+    url: "https://github.com/ProjectIgnis/LFLists.git"
+    branch_or_tag: "master"
+    recurse_submodules: false
+    local_path: "core/assets/LFLists"
+    pinned_commit: "TBD_PHASE_0B"
+    sha256: null
+    target_files:
+      - "GOAT.lflist.conf"
+    notes: "Contains #[2005.4 GOAT] / !2005.4 GOAT $whitelist defining the authoritative legal 2005.04 TCG cardpool."
+
+generated_artifacts:
+  - name: "goat_id_map"
+    local_path: "core/assets/goat_id_map.json"
+    sha256: null
+    notes: "Deterministic official .ydk passcode -> GOAT pre-errata ID map built by core/scripts/fetch_goat_assets.py --build-id-map."

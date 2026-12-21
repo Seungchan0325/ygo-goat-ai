@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ygo-goat-nn"
+version = "0.1.0"
+description = "Neural Network PPO track (Set/Transformer + Dynamic Pointer + LSTM) for ygo-goat-ai"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "ygo-goat-core",
+    "pyyaml>=6.0",
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+train = [
+    "torch>=2.3",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.uv.sources]
+ygo-goat-core = { workspace = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ygo_goat_nn"]

@@ -1,0 +1,21 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ygo-goat-core"
+version = "0.1.0"
+description = "Canonical GOAT Format (2005.04) duel state, legal action schemas, validators, and ygopro-core harness contracts."
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "pyyaml>=6.0",
+    "jsonschema>=4.20",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ygo_goat_core"]

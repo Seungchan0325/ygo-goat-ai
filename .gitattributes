@@ -1,0 +1,15 @@
+# Enforce LF line endings across Windows + WSL2 Linux checkouts
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.hpp text eol=lf
+*.h text eol=lf
+*.cpp text eol=lf
+*.c text eol=lf
+*.lua text eol=lf
+*.json text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.toml text eol=lf
+*.md text eol=lf
+*.bat text eol=crlf

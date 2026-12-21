@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ygo-goat-ai.local/schema/embedding_index.schema.json",
+  "title": "EmbeddingIndex",
+  "description": "Metadata index aligning canonical GOAT card IDs with rows of a shared dense card-embedding matrix (used by track_nn and deck_evo).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "format_id",
+    "model_name",
+    "model_revision",
+    "embedding_dim",
+    "dtype",
+    "file_path",
+    "card_ids",
+    "sha256"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "0.1.0"
+    },
+    "format_id": {
+      "type": "string",
+      "description": "Format identifier (e.g. 'goat_2005_04')."
+    },
+    "model_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model_revision": {
+      "type": "string"
+    },
+    "embedding_dim": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "dtype": {
+      "type": "string",
+      "enum": ["float16", "bfloat16", "float32", "float64"]
+    },
+    "file_path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "card_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "description": "Canonical GOAT card IDs ordered identically to rows 0..N-1 of the embedding matrix."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{64}$",
+      "description": "Lowercase/hex SHA-256 checksum of the embedding binary file."
+    }
+  }
+}

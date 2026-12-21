@@ -1,0 +1,743 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ygo-goat-ai.local/schema/player_state.schema.json",
+  "title": "PlayerState",
+  "description": "Canonical GOAT Format (2005.04) duel state emitted by core/. Supports strict PlayerView (view_mode='player') and GodView (view_mode='god'). In PlayerView, hidden cards (opponent hand placeholders, opponent face-down field/banished cards) MUST have card_id == 0, official_passcode == 0, and is_public == false; both players' deck lists and opponent_state.fusion_deck MUST be empty.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "view_mode",
+    "duel_id",
+    "step_index",
+    "perspective_player",
+    "turn_player",
+    "turn_count",
+    "phase",
+    "is_first_turn",
+    "normal_summon_remaining",
+    "self_state",
+    "opponent_state",
+    "chain_stack",
+    "used_opt_card_ids",
+    "known_opponent_hand",
+    "unknown_hand_count",
+    "recent_events",
+    "prompt"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "0.1.0",
+      "description": "Frozen schema version."
+    },
+    "view_mode": {
+      "$ref": "#/$defs/ViewMode"
+    },
+    "duel_id": {
+      "type": "string",
+      "description": "Unique identifier for the duel episode."
+    },
+    "step_index": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Monotonic sequential step counter for the duel."
+    },
+    "perspective_player": {
+      "type": "integer",
+      "enum": [0, 1],
+      "description": "Player index (0 or 1) from whose perspective self_state/opponent_state are oriented."
+    },
+    "turn_player": {
+      "type": "integer",
+      "enum": [0, 1],
+      "description": "Player index (0 or 1) whose turn is currently active."
+    },
+    "turn_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "1-based turn counter (0 before first draw phase)."
+    },
+    "phase": {
+      "$ref": "#/$defs/Phase"
+    },
+    "is_first_turn": {
+      "type": "boolean",
+      "description": "True during turn 1 (relevant for GOAT first-turn draw / no Battle Phase rule)."
+    },
+    "normal_summon_remaining": {
+      "type": "integer",
+      "enum": [0, 1],
+      "description": "Remaining standard Normal Summons/Sets for the turn player (0 or 1 in GOAT)."
+    },
+    "self_state": {
+      "$ref": "#/$defs/PlayerBoardState",
+      "description": "Board and zone state of perspective_player."
+    },
+    "opponent_state": {
+      "$ref": "#/$defs/PlayerBoardState",
+      "description": "Board and zone state of 1 - perspective_player. Strictly redacted in PlayerView."
+    },
+    "chain_stack": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ChainLink"
+      },
+      "description": "Current active Chain stack ordered from CL1 to CLN."
+    },
+    "used_opt_card_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "description": "Deterministic tracker of canonical GOAT card IDs whose once-per-turn effects were used this turn."
+    },
+    "known_opponent_hand": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RevealedCard"
+      },
+      "description": "Cards in the opponent's hand known through public game events (searches, bounces, GY recoveries, hand reveals)."
+    },
+    "unknown_hand_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of unrevealed cards currently in the opponent's hand. In PlayerView: opponent_state.hand_count == len(known_opponent_hand) + unknown_hand_count."
+    },
+    "recent_events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DuelEvent"
+      },
+      "description": "Structured recent duel events (redacted in PlayerView so hidden opponent card IDs are 0)."
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PromptContext"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Active decision prompt context, or null when the duel has ended."
+    }
+  },
+  "if": {
+    "properties": {
+      "view_mode": {
+        "const": "player"
+      }
+    },
+    "required": ["view_mode"]
+  },
+  "then": {
+    "properties": {
+      "self_state": {
+        "properties": {
+          "deck": {
+            "maxItems": 0
+          }
+        }
+      },
+      "opponent_state": {
+        "properties": {
+          "deck": {
+            "maxItems": 0
+          },
+          "fusion_deck": {
+            "maxItems": 0
+          },
+          "hand": {
+            "items": {
+              "properties": {
+                "card_id": {
+                  "const": 0
+                },
+                "official_passcode": {
+                  "const": 0
+                },
+                "is_public": {
+                  "const": false
+                }
+              }
+            }
+          },
+          "monster_zones": {
+            "items": {
+              "$ref": "#/$defs/OpponentHiddenCardPrivacy"
+            }
+          },
+          "spell_trap_zones": {
+            "items": {
+              "$ref": "#/$defs/OpponentHiddenCardPrivacy"
+            }
+          },
+          "field_zone": {
+            "$ref": "#/$defs/OpponentHiddenCardPrivacy"
+          },
+          "banished": {
+            "items": {
+              "$ref": "#/$defs/OpponentHiddenCardPrivacy"
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "ViewMode": {
+      "type": "string",
+      "enum": ["player", "god"]
+    },
+    "Phase": {
+      "type": "string",
+      "enum": [
+        "DP",
+        "SP",
+        "M1",
+        "BP_START",
+        "BP_STEP",
+        "BP_DAMAGE",
+        "BP_DAMAGE_CAL",
+        "BP_END",
+        "M2",
+        "EP"
+      ]
+    },
+    "Location": {
+      "type": "string",
+      "enum": [
+        "DECK",
+        "HAND",
+        "MONSTER_ZONE",
+        "SPELL_TRAP_ZONE",
+        "FIELD_ZONE",
+        "GRAVEYARD",
+        "BANISHED",
+        "FUSION_DECK",
+        "UNKNOWN"
+      ]
+    },
+    "Position": {
+      "type": "string",
+      "enum": [
+        "NONE",
+        "FACEUP_ATTACK",
+        "FACEDOWN_ATTACK",
+        "FACEUP_DEFENSE",
+        "FACEDOWN_DEFENSE"
+      ]
+    },
+    "PromptType": {
+      "type": "string",
+      "enum": [
+        "IDLE_CMD",
+        "BATTLE_CMD",
+        "SELECT_CHAIN",
+        "SELECT_CARD",
+        "SELECT_TRIBUTE",
+        "SELECT_SUM",
+        "SELECT_UNSELECT_CARD",
+        "SELECT_PLACE",
+        "SELECT_DISFIELD",
+        "SELECT_POSITION",
+        "SELECT_EFFECT_YN",
+        "SELECT_YES_NO",
+        "SELECT_OPTION",
+        "SORT_CHAIN",
+        "SORT_CARD",
+        "SELECT_COUNTER",
+        "ANNOUNCE_RACE",
+        "ANNOUNCE_ATTRIB",
+        "ANNOUNCE_CARD",
+        "ANNOUNCE_NUMBER",
+        "ROCK_PAPER_SCISSORS",
+        "NONE"
+      ]
+    },
+    "OpponentHiddenCardPrivacy": {
+      "description": "In PlayerView, any opponent card that is face-down or has is_public == false MUST have card_id == 0, official_passcode == 0, and is_public == false.",
+      "if": {
+        "type": "object",
+        "anyOf": [
+          {
+            "properties": {
+              "is_public": {
+                "const": false
+              }
+            },
+            "required": ["is_public"]
+          },
+          {
+            "properties": {
+              "position": {
+                "enum": ["FACEDOWN_ATTACK", "FACEDOWN_DEFENSE"]
+              }
+            },
+            "required": ["position"]
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "card_id": {
+            "const": 0
+          },
+          "official_passcode": {
+            "const": 0
+          },
+          "is_public": {
+            "const": false
+          }
+        }
+      }
+    },
+    "CardInstance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instance_id",
+        "card_id",
+        "official_passcode",
+        "controller",
+        "owner",
+        "location",
+        "sequence",
+        "position",
+        "is_public",
+        "is_token",
+        "atk",
+        "defense",
+        "level",
+        "attribute",
+        "race",
+        "card_type",
+        "counters",
+        "equip_target_id",
+        "turn_set_or_summoned",
+        "attacked_this_turn",
+        "can_change_position",
+        "effect_negated"
+      ],
+      "properties": {
+        "instance_id": {
+          "type": "integer",
+          "description": "Deterministic duel-scoped instance identifier."
+        },
+        "card_id": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Canonical GOAT Format card ID (from goat-entries.cdb / GOAT.lflist.conf); MUST be 0 when hidden in PlayerView."
+        },
+        "official_passcode": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Official Konami passcode; MUST be 0 when hidden in PlayerView."
+        },
+        "controller": {
+          "type": "integer",
+          "enum": [0, 1]
+        },
+        "owner": {
+          "type": "integer",
+          "enum": [0, 1]
+        },
+        "location": {
+          "$ref": "#/$defs/Location"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": -1,
+          "description": "Zone index (0..4 for monster/S&T zones, 0 for field zone, stack index for GY/banished/hand, -1 if unspecified)."
+        },
+        "position": {
+          "$ref": "#/$defs/Position"
+        },
+        "is_public": {
+          "type": "boolean",
+          "description": "True if publicly visible to both players; MUST be false for hidden cards."
+        },
+        "is_token": {
+          "type": "boolean"
+        },
+        "atk": {
+          "type": "integer"
+        },
+        "defense": {
+          "type": "integer"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "attribute": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "ygopro-core ATTRIBUTE_* bitmask."
+        },
+        "race": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "ygopro-core 64-bit RACE_* bitmask (v10+)."
+        },
+        "card_type": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "ygopro-core TYPE_* bitmask."
+        },
+        "counters": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "Mapping of counter_id string to counter count."
+        },
+        "equip_target_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "instance_id of equipped target card, or null if not equipped."
+        },
+        "turn_set_or_summoned": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "attacked_this_turn": {
+          "type": "boolean"
+        },
+        "can_change_position": {
+          "type": "boolean"
+        },
+        "effect_negated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "PlayerBoardState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lp",
+        "deck_count",
+        "fusion_deck_count",
+        "hand_count",
+        "has_priority",
+        "monster_zones",
+        "spell_trap_zones",
+        "field_zone",
+        "hand",
+        "graveyard",
+        "banished",
+        "fusion_deck",
+        "deck"
+      ],
+      "properties": {
+        "lp": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deck_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fusion_deck_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "hand_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "has_priority": {
+          "type": "boolean",
+          "description": "True if this player currently holds priority (including GOAT ignition priority on summon)."
+        },
+        "monster_zones": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CardInstance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "spell_trap_zones": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CardInstance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "field_zone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CardInstance"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hand": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CardInstance"
+          },
+          "description": "In PlayerView, opponent_state.hand MUST be empty or contain ONLY hidden placeholders (card_id == 0, official_passcode == 0, is_public == false). Revealed opponent hand cards are tracked in PlayerState.known_opponent_hand."
+        },
+        "graveyard": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CardInstance"
+          }
+        },
+        "banished": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CardInstance"
+          }
+        },
+        "fusion_deck": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CardInstance"
+          },
+          "description": "Unlimited Fusion Deck in GOAT Format. MUST be empty for opponent_state in PlayerView."
+        },
+        "deck": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CardInstance"
+          },
+          "description": "Ordered Main Deck contents. MUST be empty in PlayerView; populated only in GodView."
+        }
+      }
+    },
+    "ChainLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "chain_index",
+        "triggering_player",
+        "instance_id",
+        "card_id",
+        "official_passcode",
+        "effect_desc_id",
+        "location",
+        "sequence",
+        "target_instance_ids",
+        "negated"
+      ],
+      "properties": {
+        "chain_index": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "triggering_player": {
+          "type": "integer",
+          "enum": [0, 1]
+        },
+        "instance_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "card_id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "official_passcode": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "effect_desc_id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "location": {
+          "$ref": "#/$defs/Location"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": -1
+        },
+        "target_instance_ids": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "negated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "RevealedCard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "card_id",
+        "official_passcode",
+        "revealed_turn",
+        "reason"
+      ],
+      "properties": {
+        "card_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "official_passcode": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "revealed_turn": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reason": {
+          "type": "string",
+          "description": "Structured event code indicating why the opponent hand card is public knowledge (e.g. SEARCH_FROM_DECK, RETURN_TO_HAND, RECOVER_FROM_GY, CONFIRM_HAND)."
+        }
+      }
+    },
+    "DuelEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_type",
+        "turn_count",
+        "phase",
+        "player",
+        "card_id",
+        "instance_id",
+        "from_location",
+        "to_location",
+        "value"
+      ],
+      "properties": {
+        "event_type": {
+          "type": "string"
+        },
+        "turn_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "phase": {
+          "$ref": "#/$defs/Phase"
+        },
+        "player": {
+          "type": "integer",
+          "enum": [0, 1]
+        },
+        "card_id": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Canonical GOAT card ID, or 0 if hidden/not applicable."
+        },
+        "instance_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "from_location": {
+          "$ref": "#/$defs/Location"
+        },
+        "to_location": {
+          "$ref": "#/$defs/Location"
+        },
+        "value": {
+          "type": "integer"
+        }
+      }
+    },
+    "PromptContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prompt_type",
+        "acting_player",
+        "reason_card_id",
+        "reason_desc_id",
+        "substep_index",
+        "min_select",
+        "max_select",
+        "selected_instance_ids",
+        "can_finish",
+        "can_cancel"
+      ],
+      "properties": {
+        "prompt_type": {
+          "$ref": "#/$defs/PromptType"
+        },
+        "acting_player": {
+          "type": "integer",
+          "enum": [0, 1]
+        },
+        "reason_card_id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reason_desc_id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "substep_index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "min_select": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_select": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "selected_instance_ids": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "can_finish": {
+          "type": "boolean"
+        },
+        "can_cancel": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

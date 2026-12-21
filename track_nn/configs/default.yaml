@@ -1,0 +1,65 @@
+# Default Track NN training configuration (PPO + Set/Transformer + Dynamic Pointer + LSTM)
+experiment:
+  name: "goat_nn_ppo_baseline"
+  format_id: "goat_2005_04"
+  seed: 42
+
+env:
+  view_mode: "player"  # Strict PlayerView only; never "god"
+  auto_resolve_single_action: true
+  num_envs: 64
+  worker_start_method: "spawn"  # Never fork() after ygopro-core / CUDA init
+  max_turns: 100
+  max_steps_per_turn: 200
+
+embeddings:
+  index_path: "core/embeddings/index.json"
+  freeze_backbone: true
+  # Probability of randomly masking/dropping card embedding blocks (random card-block dropout)
+  # during training to improve generalization to unseen cards and deck_evo mutations.
+  random_cb_prob: 0.10
+
+model:
+  architecture: "set_transformer_pointer_lstm"
+  entity_encoder:
+    type: "set_transformer"
+    d_model: 256
+    n_heads: 8
+    n_layers: 4
+    ffn_dim: 1024
+    dropout: 0.1
+    layer_norm_eps: 1.0e-5
+  pointer_head:
+    type: "dynamic_pointer"
+    pointer_dim: 256
+    action_masking: true
+  recurrence:
+    type: "lstm"
+    hidden_size: 256
+    num_layers: 1
+    reset_on_done: true
+  value_head:
+    hidden_dim: 256
+
+ppo:
+  learning_rate: 3.0e-4
+  anneal_lr: true
+  gamma: 0.995
+  gae_lambda: 0.95
+  clip_eps: 0.2
+  value_coef: 0.5
+  entropy_coef: 0.01
+  rollout_steps: 256
+  update_epochs: 4
+  minibatch_size: 1024
+  max_grad_norm: 0.5
+  normalize_advantages: true
+
+training:
+  device: "cuda:0"
+  mixed_precision: "bf16"
+  total_timesteps: 50000000
+  checkpoint_dir: "checkpoints/track_nn"
+  checkpoint_interval_steps: 500000
+  eval_interval_steps: 250000
+  log_dir: "logs/track_nn"

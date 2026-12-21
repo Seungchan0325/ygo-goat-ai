@@ -1,0 +1,41 @@
+# GOAT Format assets & compiled engine outputs (Phase 0-B+ live on WSL2 ext4)
+core/assets/
+build/
+*.cdb
+
+# Python virtual environments & caches
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+
+# Training checkpoints, model weights, embeddings & duel outputs
+checkpoints/
+replays/
+logs/
+*.pt
+*.safetensors
+*.npy
+*.log
+
+# Native build artifacts
+*.so
+*.dll
+*.dylib
+*.lib
+*.a
+*.o
+*.obj
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+.env
+.vscode/
+.idea/

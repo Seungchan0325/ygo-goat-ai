@@ -1,0 +1,260 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ygo-goat-ai.local/schema/replay.schema.json",
+  "title": "Replay",
+  "description": "Deterministic command-log replay for edo9300/ygopro-core (v11+) duels seeded with Xoshiro256 (4 x uint64).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "duel_format",
+    "core_commit_sha",
+    "assets_manifest_hash",
+    "duel_flags_hex",
+    "rng_seed",
+    "decks",
+    "starting_player",
+    "commands",
+    "result"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "0.1.0"
+    },
+    "duel_format": {
+      "type": "string",
+      "const": "goat_2005_04"
+    },
+    "core_commit_sha": {
+      "type": "string",
+      "description": "Pinned git commit SHA of edo9300/ygopro-core used to generate this replay."
+    },
+    "assets_manifest_hash": {
+      "type": "string",
+      "description": "SHA-256 digest of the pinned GOAT assets manifest (CDBs, CardScripts, LFLists)."
+    },
+    "duel_flags_hex": {
+      "type": "string",
+      "pattern": "^0x[0-9a-fA-F]+$",
+      "description": "64-bit hex representation of OCG_DuelOptions.flags (e.g. '0x7f80d072c' for DUEL_MODE_GOAT)."
+    },
+    "rng_seed": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 18446744073709551615
+      },
+      "description": "4 uint64 seed words for edo9300/ygopro-core Xoshiro256 PRNG."
+    },
+    "decks": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "$ref": "#/$defs/DeckList"
+      },
+      "description": "Two-element array [player_0_deck, player_1_deck]."
+    },
+    "starting_player": {
+      "type": "integer",
+      "enum": [0, 1]
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ReplayCommand"
+      }
+    },
+    "result": {
+      "$ref": "#/$defs/DuelResult"
+    }
+  },
+  "$defs": {
+    "PromptType": {
+      "type": "string",
+      "enum": [
+        "IDLE_CMD",
+        "BATTLE_CMD",
+        "SELECT_CHAIN",
+        "SELECT_CARD",
+        "SELECT_TRIBUTE",
+        "SELECT_SUM",
+        "SELECT_UNSELECT_CARD",
+        "SELECT_PLACE",
+        "SELECT_DISFIELD",
+        "SELECT_POSITION",
+        "SELECT_EFFECT_YN",
+        "SELECT_YES_NO",
+        "SELECT_OPTION",
+        "SORT_CHAIN",
+        "SORT_CARD",
+        "SELECT_COUNTER",
+        "ANNOUNCE_RACE",
+        "ANNOUNCE_ATTRIB",
+        "ANNOUNCE_CARD",
+        "ANNOUNCE_NUMBER",
+        "ROCK_PAPER_SCISSORS",
+        "NONE"
+      ]
+    },
+    "DuelResultReason": {
+      "type": "string",
+      "enum": [
+        "LP_ZERO",
+        "DECK_OUT",
+        "EXODIA",
+        "DRAW_SIMULTANEOUS",
+        "TURN_LIMIT",
+        "STEP_LIMIT",
+        "LOOP_GUARD",
+        "ENGINE_ERROR",
+        "IN_PROGRESS"
+      ]
+    },
+    "DeckList": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "format_id",
+        "main_deck",
+        "fusion_deck",
+        "side_deck"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "format_id": {
+          "type": "string"
+        },
+        "main_deck": {
+          "type": "array",
+          "minItems": 40,
+          "maxItems": 60,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "fusion_deck": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "side_deck": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 15,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "source_ydk_passcodes": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ReplayCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step_index",
+        "player",
+        "action_index",
+        "prompt_type",
+        "auto_resolved",
+        "state_hash"
+      ],
+      "properties": {
+        "step_index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "player": {
+          "type": "integer",
+          "enum": [0, 1]
+        },
+        "action_index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "prompt_type": {
+          "$ref": "#/$defs/PromptType"
+        },
+        "auto_resolved": {
+          "type": "boolean"
+        },
+        "state_hash": {
+          "type": "string"
+        }
+      }
+    },
+    "DuelResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "winner",
+        "reason",
+        "total_turns",
+        "total_agent_steps",
+        "final_lp"
+      ],
+      "properties": {
+        "winner": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "enum": [0, 1]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "$ref": "#/$defs/DuelResultReason"
+        },
+        "total_turns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total_agent_steps": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "final_lp": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

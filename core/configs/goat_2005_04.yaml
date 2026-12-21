@@ -1,0 +1,77 @@
+# 2005.04 TCG GOAT Format Rules & Engine Configuration
+# Verified against ProjectIgnis/CardScripts/constant.lua and edo9300/ygopro-core v11.0.
+# C++ harness MUST bind these flags symbolically from pinned ocgapi_constants.h at build time
+# and assert that the bitwise OR equals expected_composite_hex.
+
+format_id: "goat_2005_04"
+display_name: "Yu-Gi-Oh! 2005.04 TCG GOAT Format (SJC Indianapolis / TLM Cutoff)"
+cardpool_cutoff: "The Lost Millennium (TLM); Exarion Universe excluded"
+
+# All 17 verified DUEL_MODE_GOAT component flags (6 DUEL_MODE_MR1 + 11 GOAT-specific bits)
+duel_flags_symbolic:
+  # --- DUEL_MODE_MR1 (0xD0700, 6 bits) ---
+  DUEL_OCG_OBSOLETE_IGNITION: 0x100
+  DUEL_1ST_TURN_DRAW: 0x200
+  DUEL_1_FIELD: 0x400
+  DUEL_RETURN_TO_DECK_TRIGGERS: 0x10000
+  DUEL_SPSUMMON_ONCE_OLD_NEGATE: 0x40000
+  DUEL_CANNOT_SUMMON_OATH_OLD: 0x80000
+  # --- GOAT-specific additions (11 bits) ---
+  DUEL_USE_TRAPS_IN_NEW_CHAIN: 0x4
+  DUEL_6_STEP_BATLLE_STEP: 0x8                  # Verbatim upstream typo (BATLLE) in constant.lua
+  DUEL_TRIGGER_WHEN_PRIVATE_KNOWLEDGE: 0x20
+  DUEL_EQUIP_NOT_SENT_IF_MISSING_TARGET: 0x8000000
+  DUEL_0_ATK_DESTROYED: 0x10000000
+  DUEL_STORE_ATTACK_REPLAYS: 0x20000000
+  DUEL_SINGLE_CHAIN_IN_DAMAGE_SUBSTEP: 0x40000000
+  DUEL_CAN_REPOS_IF_NON_SUMPLAYER: 0x80000000
+  DUEL_TCG_SEGOC_NONPUBLIC: 0x100000000         # Bit 32
+  DUEL_TCG_SEGOC_FIRSTTRIGGER: 0x200000000      # Bit 33
+  DUEL_TCG_FAST_EFFECT_IGNITION: 0x400000000    # Bit 34 (DUEL_FAST_EFFECT_IGNITION in v11 release notes)
+
+expected_composite_hex: "0x7f80d072c"
+
+# Flags that MUST remain 0 (OFF) in 2005.04 GOAT Format
+disabled_flags:
+  - DUEL_PZONE              # 0x800
+  - DUEL_SEPARATE_PZONE     # 0x1000
+  - DUEL_EMZONE             # 0x2000
+  - DUEL_NO_HAND_LIMIT      # Rush Duel flag; standard 6-card End Phase hand limit applies
+
+# OCG_Player & OCG_DuelOptions defaults
+starting_lp: 8000
+starting_hand: 5
+draw_count: 1
+enable_unsafe_lua_libraries: false
+auto_resolve_single_action: true
+
+# Host-side infinite-loop & pathological episode safeguards
+safety_limits:
+  max_turns: 100
+  max_steps_per_turn: 200
+  max_same_chain_repeat: 16
+
+# 2005.04 GOAT Deck Construction Rules (enforced by host validator; ygopro-core does not cap deck sizes)
+deck_rules:
+  main_min: 40
+  main_max: 60
+  fusion_min: 0
+  fusion_max: null          # Unlimited Fusion Deck in GOAT Format (no 15-card cap)
+  side_max: 15
+  max_copies_per_name: 3
+
+# Asset loading & override priority order
+cdb_load_order:
+  - "cards.cdb"
+  - "goat-entries.cdb"      # Overlay applied second; overlapping IDs override base DB
+
+script_search_order:
+  - "goat"                  # ProjectIgnis/CardScripts/goat/ (highest priority)
+  - "official"              # ProjectIgnis/CardScripts/official/
+  - "unofficial"            # ProjectIgnis/CardScripts/unofficial/
+  - "."                     # ProjectIgnis/CardScripts/ root (constant.lua, utility.lua, etc.)
+
+lflist:
+  file: "GOAT.lflist.conf"
+  section_prefix: "!2005.4 GOAT"
+  mode: "whitelist"

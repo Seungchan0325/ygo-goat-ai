@@ -1,0 +1,33 @@
+[project]
+name = "ygo-goat-ai"
+version = "0.1.0"
+description = "Yu-Gi-Oh! 2005.04 GOAT Format AI research platform (Dual-Track NN/LLM RL, Deck Evolution, Arena)"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "jsonschema>=4.20",
+    "pyyaml>=6.0",
+]
+
+[tool.uv]
+package = false
+
+# Intentionally exclude `track_llm` from the root uv workspace so heavy GPU
+# inference/training stacks (vLLM, torch, PEFT) stay isolated in `track_llm/`
+# and CPU-only workers (e.g., `lsc-home-server`) remain lean and clean.
+[tool.uv.workspace]
+members = ["core", "track_nn", "deck_evo", "arena"]
+exclude = ["track_llm"]
+
+[tool.uv.sources]
+ygo-goat-core = { workspace = true }
+
+[tool.pytest.ini_options]
+testpaths = ["core/tests"]
+markers = [
+    "requires_core: tests requiring Phase 0-B compiled ygopro-core binary",
+]

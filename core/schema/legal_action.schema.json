@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ygo-goat-ai.local/schema/legal_action.schema.json",
+  "title": "LegalAction",
+  "description": "Uniform 0..K-1 structured legal action emitted by core/. Contains strictly structured IDs, enums, and engine codes with ZERO natural-language prompt strings.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "action_index",
+    "kind",
+    "source_instance_id",
+    "source_card_id",
+    "source_location",
+    "source_sequence",
+    "target_instance_id",
+    "target_zone",
+    "effect_desc_id",
+    "position_value",
+    "phase_target",
+    "announce_value",
+    "engine_raw_code"
+  ],
+  "properties": {
+    "action_index": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "0-based contiguous index in the current legal action list (0..K-1)."
+    },
+    "kind": {
+      "$ref": "#/$defs/ActionKind"
+    },
+    "source_instance_id": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "instance_id of the acting/selected card, or null if not card-scoped."
+    },
+    "source_card_id": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Canonical GOAT card ID of source card, or 0 if not applicable/hidden."
+    },
+    "source_location": {
+      "$ref": "#/$defs/Location"
+    },
+    "source_sequence": {
+      "type": "integer",
+      "minimum": -1,
+      "description": "Zone sequence of source card, or -1 if not applicable."
+    },
+    "target_instance_id": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "instance_id of the target card (e.g. attack target), or null."
+    },
+    "target_zone": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Target zone slot index or bitfield index for SELECT_ZONE, or null."
+    },
+    "effect_desc_id": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "ygopro-core effect/option description ID (uint64 in v10+)."
+    },
+    "position_value": {
+      "$ref": "#/$defs/Position"
+    },
+    "phase_target": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Phase"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Destination phase for CHANGE_PHASE actions, or null."
+    },
+    "announce_value": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Declared attribute, 64-bit race, number, or card ID for announce actions."
+    },
+    "engine_raw_code": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Exact opaque integer payload encoded for OCG_DuelSetResponse."
+    }
+  },
+  "$defs": {
+    "ActionKind": {
+      "type": "string",
+      "enum": [
+        "SUMMON",
+        "SET_MONSTER",
+        "SPECIAL_SUMMON",
+        "REPOSITION",
+        "SET_SPELL_TRAP",
+        "ACTIVATE_EFFECT",
+        "ATTACK",
+        "DIRECT_ATTACK",
+        "CHANGE_PHASE",
+        "PASS_CHAIN",
+        "CHAIN_ACTIVATE",
+        "SELECT_CARD",
+        "UNSELECT_CARD",
+        "FINISH_SELECTION",
+        "CANCEL_SELECTION",
+        "SELECT_YES",
+        "SELECT_NO",
+        "SELECT_OPTION",
+        "SELECT_POSITION",
+        "SELECT_ZONE",
+        "SELECT_ATTRIBUTE",
+        "SELECT_RACE",
+        "SELECT_NUMBER",
+        "SELECT_CARD_NAME",
+        "RPS_ROCK",
+        "RPS_PAPER",
+        "RPS_SCISSORS"
+      ]
+    },
+    "Location": {
+      "type": "string",
+      "enum": [
+        "DECK",
+        "HAND",
+        "MONSTER_ZONE",
+        "SPELL_TRAP_ZONE",
+        "FIELD_ZONE",
+        "GRAVEYARD",
+        "BANISHED",
+        "FUSION_DECK",
+        "UNKNOWN"
+      ]
+    },
+    "Position": {
+      "type": "string",
+      "enum": [
+        "NONE",
+        "FACEUP_ATTACK",
+        "FACEDOWN_ATTACK",
+        "FACEUP_DEFENSE",
+        "FACEDOWN_DEFENSE"
+      ]
+    },
+    "Phase": {
+      "type": "string",
+      "enum": [
+        "DP",
+        "SP",
+        "M1",
+        "BP_START",
+        "BP_STEP",
+        "BP_DAMAGE",
+        "BP_DAMAGE_CAL",
+        "BP_END",
+        "M2",
+        "EP"
+      ]
+    }
+  }
+}

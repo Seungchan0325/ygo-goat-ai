@@ -1,0 +1,83 @@
+# Cloud scale-up config: Single 80GB+ GPU + Qwen4 (35B-A3B class) + Tailscale backup
+# All model & hardware choices are YAML-driven; swap model_name when Qwen4 checkpoint IDs finalize.
+
+experiment:
+  name: "goat_llm_drgrpo_cloud_qwen4"
+  format_id: "goat_2005_04"
+  seed: 42
+
+hardware:
+  topology: "single_80g_colocated"
+  device: "cuda:0"
+  vram_gb_min: 80           # Single H100 80GB / A100 80GB / B200
+  lora_sync_dir: "/dev/shm/ygo_goat_lora_sync"
+  lora_sync_atomic_rename: true
+  vllm_sleep_mode: true     # Share single 80GB+ GPU cleanly between vLLM rollout and Dr.GRPO update
+
+model:
+  family: "qwen4_moe"       # Cloud scale-up family: Qwen4 (35B-A3B class)
+  model_name: "Qwen/Qwen4-35B-A3B"
+  dtype: "bfloat16"
+  trust_remote_code: false
+
+vllm:
+  device: "cuda:0"
+  host: "127.0.0.1"
+  port: 8000
+  tensor_parallel_size: 1
+  gpu_memory_utilization: 0.60
+  max_model_len: 8192
+  enable_lora: true
+  max_lora_rank: 32
+  lora_adapter_name: "goat_policy"
+
+lora:
+  r: 32
+  alpha: 64
+  target_modules: "all-linear"
+  dropout: 0.05
+  bias: "none"
+
+dr_grpo:
+  algorithm: "dr_grpo"
+  decomposition: "step_level"
+  response_mask: 1          # Loss computed strictly on generated assistant tokens (response_mask=1)
+  remove_length_bias: true
+  remove_std_normalization: true
+  clip_low: 0.2
+  clip_high: 0.28
+  kl_beta: 0.02
+  max_think_tokens: 512
+  max_answer_tokens: 64
+  batch_prompts: 16
+  G: 8
+  learning_rate: 1.0e-5
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+  gradient_checkpointing: true
+  optimizer: "adamw_torch_fused"
+  temperature: 0.8
+  top_p: 0.95
+
+env:
+  view_mode: "player"       # Strict PlayerView only; never "god"
+  auto_resolve_single_action: true
+  num_workers: 32
+  worker_start_method: "spawn"
+
+checkpointing:
+  output_dir: "checkpoints/track_llm/cloud_qwen4"
+  save_every_steps: 50
+  keep_last_n: 5
+  log_dir: "logs/track_llm/cloud_qwen4"
+
+backup:
+  enabled: true
+  transport: "tailscale_rsync"
+  remote_host: "lsc-home-server"
+  remote_dir: "~/backups/ygo-goat-ai/checkpoints/track_llm/cloud_qwen4"
+  sync_every_steps: 50
+  # Cap rsync bandwidth & I/O priority to avoid impacting Minecraft Java server on lsc-home-server
+  bandwidth_limit_kbps: 50000
+  remote_ionice_class: 3
+  keep_remote_last_n: 10

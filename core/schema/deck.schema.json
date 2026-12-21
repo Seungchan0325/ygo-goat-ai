@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ygo-goat-ai.local/schema/deck.schema.json",
+  "title": "DeckList",
+  "description": "Canonical GOAT Format (2005.04) decklist using canonical GOAT card IDs. Main Deck: 40..60 cards; Fusion Deck: unlimited (>= 0); Side Deck: 0..15 cards.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "format_id",
+    "main_deck",
+    "fusion_deck",
+    "side_deck"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Human-readable deck identifier."
+    },
+    "format_id": {
+      "type": "string",
+      "description": "Target format identifier (e.g. 'goat_2005_04')."
+    },
+    "main_deck": {
+      "type": "array",
+      "minItems": 40,
+      "maxItems": 60,
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "description": "40..60 canonical GOAT card IDs."
+    },
+    "fusion_deck": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "description": "Unlimited (0..N) canonical GOAT Fusion Monster card IDs."
+    },
+    "side_deck": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 15,
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "description": "0..15 canonical GOAT card IDs."
+    },
+    "source_ydk_passcodes": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Optional audit trail preserving original official .ydk passcodes before GOAT Pre-Errata ID mapping."
+    }
+  }
+}
