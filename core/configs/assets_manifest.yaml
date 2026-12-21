@@ -11,12 +11,13 @@ repositories:
     branch_or_tag: "v11.0"
     recurse_submodules: true
     local_path: "core/assets/ygopro-core"
-    pinned_commit: "TBD_PHASE_0B"
-    sha256: null
+    pinned_commit: "158aebe758be3c46249c75d602e3f16d63d2ef31"
+    sha256: "3017d0678bf24ace93c64cac292eccd5041572604ed02917b9f54d6312e5b29d"
     target_files:
       - "ocgapi.h"
       - "ocgapi_types.h"
-      - "ocgapi_constants.h"
+      - "common.h"
+      - "effect_constants.h"
       - "premake5.lua"
     notes: "C++17, Premake5 build system, bundled Lua 5.4.7 git submodule. Must clone with --recurse-submodules."
 
@@ -25,36 +26,38 @@ repositories:
     branch_or_tag: "master"
     recurse_submodules: false
     local_path: "core/assets/BabelCDB"
-    pinned_commit: "TBD_PHASE_0B"
-    sha256: null
+    pinned_commit: "b8268f3d719c358f7151892afddce82fb24a86a7"
+    sha256: "96a14df55a63506d76f316ce609a6d37576f184e3abac5b3cdfb887aea13a027"
     target_files:
       - "cards.cdb"
+      - "cards-unofficial.cdb"
       - "goat-entries.cdb"
-    notes: "SQLite3 card databases; load cards.cdb first then overlay goat-entries.cdb. Live mirrors: DeltaBagooska, DeltaPuppetOfStrings."
+    notes: "SQLite3 card databases; load cards.cdb -> cards-unofficial.cdb (legacy pre-errata IDs) -> goat-entries.cdb (504700xxx GOAT entries)."
 
   - name: "CardScripts"
     url: "https://github.com/ProjectIgnis/CardScripts.git"
     branch_or_tag: "master"
     recurse_submodules: false
     local_path: "core/assets/CardScripts"
-    pinned_commit: "TBD_PHASE_0B"
-    sha256: null
+    pinned_commit: "21e3d3c74af73edbf8d82269588b0805df4bb89f"
+    sha256: "a34f6a50e8412b86a9784a2e5abc164c57c645b84da572ada3b51f202d377115"
     target_files:
       - "constant.lua"
       - "utility.lua"
       - "proc_fusion.lua"
       - "goat"
+      - "pre-errata"
       - "official"
       - "unofficial"
-    notes: "Script lookup order: goat/ -> official/ -> unofficial/ -> root; try c<id>.lua before c<alias>.lua."
+    notes: "Script lookup order: goat/ -> pre-errata/ -> official/ -> unofficial/ -> root; try c<id>.lua before c<alias>.lua."
 
   - name: "LFLists"
     url: "https://github.com/ProjectIgnis/LFLists.git"
     branch_or_tag: "master"
     recurse_submodules: false
     local_path: "core/assets/LFLists"
-    pinned_commit: "TBD_PHASE_0B"
-    sha256: null
+    pinned_commit: "5115a30335c4b168dc07feac39c193b923e44c77"
+    sha256: "eda0deffcc5ce98566cf4803e2e86d9adc0bb160fbeab145b2db82d0158e3f51"
     target_files:
       - "GOAT.lflist.conf"
     notes: "Contains #[2005.4 GOAT] / !2005.4 GOAT $whitelist defining the authoritative legal 2005.04 TCG cardpool."
@@ -62,5 +65,5 @@ repositories:
 generated_artifacts:
   - name: "goat_id_map"
     local_path: "core/assets/goat_id_map.json"
-    sha256: null
+    sha256: "a6479cdd1eee595b89c9801dcffe7dca0fe240183c73b1014f5e61523be7c7e1"
     notes: "Deterministic official .ydk passcode -> GOAT pre-errata ID map built by core/scripts/fetch_goat_assets.py --build-id-map."

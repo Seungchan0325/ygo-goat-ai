@@ -23,6 +23,7 @@ from conftest import (  # noqa: E402
     CARD_BLS_GOAT,
     CARD_BLS_OFFICIAL,
     CARD_BOTTOMLESS_TRAP_HOLE,
+    CARD_BOTTOMLESS_TRAP_HOLE_GOAT,
     CARD_EXILED_FORCE,
     CARD_FIELD_SPELL_A,
     CARD_FIELD_SPELL_B,
@@ -31,8 +32,11 @@ from conftest import (  # noqa: E402
     CARD_RING_OF_DESTRUCTION,
     CARD_RING_OF_DESTRUCTION_ALT,
     CARD_SCAPEGOAT,
+    CARD_SCAPEGOAT_GOAT,
     CARD_SINISTER_SERPENT,
+    CARD_SINISTER_SERPENT_GOAT,
     CARD_THOUSAND_EYES_RESTRICT,
+    CARD_THOUSAND_EYES_RESTRICT_GOAT,
     CARD_TORRENTIAL_TRIBUTE,
     DEFAULT_RNG_SEED,
     advance_until,
@@ -238,14 +242,41 @@ def test_03_ignition_effect_priority_on_summon(
 
     summon_kind = ActionKind.SPECIAL_SUMMON if is_special_summon else ActionKind.SUMMON
     expected_ids = (monster_card_id, monster_official_passcode)
+    trap_ids = (
+        (CARD_TORRENTIAL_TRIBUTE,)
+        if not is_special_summon
+        else (CARD_BOTTOMLESS_TRAP_HOLE, CARD_BOTTOMLESS_TRAP_HOLE_GOAT, CARD_TORRENTIAL_TRIBUTE)
+    )
+    light_dark_fodder = (15025844, 41392891)
 
     def _setup_chooser(state: PlayerState, actions: list[LegalAction]) -> LegalAction:
-        # P1 sets Bottomless Trap Hole / Torrential Tribute and summons a face-up monster target
+        # Protect key combo pieces during discard prompts (End Phase hand limit / Graceful Charity)
+        if state.prompt is not None and state.prompt.prompt_type == PromptType.SELECT_CARD:
+            if state.perspective_player == 0:
+                if is_special_summon:
+                    # Prefer discarding LIGHT/DARK monsters needed in GY for BLS
+                    gy_ids = {c.card_id for c in state.self_state.graveyard}
+                    for fodder_id in light_dark_fodder:
+                        if fodder_id not in gy_ids:
+                            pick_fodder = find_action(
+                                actions, kind=ActionKind.SELECT_CARD, source_card_id=fodder_id
+                            )
+                            if pick_fodder is not None:
+                                return pick_fodder
+                for act in actions:
+                    if act.kind == ActionKind.SELECT_CARD and act.source_card_id not in expected_ids:
+                        return act
+            elif state.perspective_player == 1:
+                for act in actions:
+                    if act.kind == ActionKind.SELECT_CARD and act.source_card_id not in trap_ids:
+                        return act
+
+        # P1 sets Torrential Tribute (and BTH for BLS) and summons a face-up monster target
         if state.perspective_player == 1 and state.turn_player == 1 and state.phase == Phase.M1:
             set_trap = find_action(
                 actions,
                 kind=ActionKind.SET_SPELL_TRAP,
-                source_card_ids=(CARD_BOTTOMLESS_TRAP_HOLE, CARD_TORRENTIAL_TRIBUTE),
+                source_card_ids=trap_ids,
             )
             if set_trap is not None:
                 return set_trap
@@ -283,12 +314,17 @@ def test_03_ignition_effect_priority_on_summon(
     assert summon_action is not None
     step_res = goat_harness.step(summon_action.action_index)
 
-    # Complete any multi-step summon cost selection (e.g. BLS banishing LIGHT + DARK)
-    # until the summon lands and the first post-summon response window opens.
+    # Complete any multi-step summon cost/placement selection (e.g. BLS banishing LIGHT + DARK,
+    # selecting monster zone) until the summon lands and the first post-summon response window opens.
     def _post_summon_window(state: PlayerState, actions_now: list[LegalAction]) -> bool:
         if state.prompt is None:
             return False
-        if state.prompt.prompt_type in (PromptType.SELECT_CARD, PromptType.SELECT_POSITION):
+        if state.prompt.prompt_type in (
+            PromptType.SELECT_CARD,
+            PromptType.SELECT_UNSELECT_CARD,
+            PromptType.SELECT_POSITION,
+            PromptType.SELECT_PLACE,
+        ):
             return False
         return True
 
@@ -296,7 +332,7 @@ def test_03_ignition_effect_priority_on_summon(
         goat_harness,
         step_res,
         _post_summon_window,
-        chooser=lambda _s, a: a[0],
+        chooser=lambda _s, a: find_action(a, kind=ActionKind.SELECT_CARD) or a[0],
         max_steps=20,
     )
 
@@ -317,13 +353,21 @@ def test_03_ignition_effect_priority_on_summon(
     # Activate ignition effect as CL1
     step_res = goat_harness.step(ignition_act.action_index)
 
-    # Complete any cost/target/option selection (Exiled Force tributes itself as cost; BLS selects banish option + target)
+    # Complete any cost/target/option selection (Exiled Force tributes itself as cost; BLS selects target)
     step_res, cl1_state, _cl1_actions = advance_until(
         goat_harness,
         step_res,
-        lambda s, _a: bool(s.chain_stack),
+        lambda s, _a: (
+            bool(s.chain_stack)
+            and (
+                s.prompt is None
+                or s.prompt.prompt_type
+                not in (PromptType.SELECT_CARD, PromptType.SELECT_OPTION)
+            )
+        ),
         chooser=lambda _s, a: (
-            find_action(a, kind=ActionKind.SELECT_CARD)
+            find_action(a, kind=ActionKind.SELECT_CARD, source_card_id=13039848)
+            or find_action(a, kind=ActionKind.SELECT_CARD)
             or find_action(a, kind=ActionKind.SELECT_OPTION)
             or a[0]
         ),
@@ -356,8 +400,13 @@ def test_03_ignition_effect_priority_on_summon(
 @requires_core
 def test_04_ring_of_destruction_pre_errata_simultaneous_draw(goat_harness: DuelHarness) -> None:
     """Pre-Errata Ring of Destruction on own turn can kill both players simultaneously (DRAW)."""
-    # Use high-ATK monster + Ring of Destruction + Ookazi/Hinotama burn to lower both LP <= monster ATK
-    burn_cards = [19523799, 19523799, 19523799, 46130346, 46130346, 46130346]
+    # Use monster + Ring of Destruction + legal GOAT burn (Tremendous Fire, Ookazi, Hinotama)
+    # so both players drop <= 1300 LP cleanly before P0 activates Ring on P0's own turn
+    burn_cards = [
+        46918794, 46918794, 46918794,  # Tremendous Fire (1000 to opp, 500 to self)
+        19523799, 19523799, 19523799,  # Ookazi (800 to opp)
+        46130346, 46130346, 46130346,  # Hinotama (500 to opp)
+    ]
     p0_deck = make_legal_filler_deck(
         name="ring_draw_p0",
         required_cards=[
@@ -379,29 +428,55 @@ def test_04_ring_of_destruction_pre_errata_simultaneous_draw(goat_harness: DuelH
     )
     step_res = goat_harness.reset([p0_deck, p1_deck], DEFAULT_RNG_SEED, starting_player=0)
     ring_ids = (CARD_RING_OF_DESTRUCTION, CARD_RING_OF_DESTRUCTION_ALT)
+    burn_ids = (46918794, 19523799, 46130346, 76103675)
 
     def _bring_to_lethal_ring(state: PlayerState, actions: list[LegalAction]) -> LegalAction:
-        # Always set Ring of Destruction when P0 draws it
-        if state.perspective_player == 0 and state.turn_player == 0 and state.phase == Phase.M1:
-            set_ring = find_action(actions, kind=ActionKind.SET_SPELL_TRAP, source_card_ids=ring_ids)
-            if set_ring is not None:
-                return set_ring
+        # Protect Ring of Destruction during End Phase hand-limit discard
+        if (
+            state.perspective_player == 0
+            and state.prompt is not None
+            and state.prompt.prompt_type == PromptType.SELECT_CARD
+        ):
+            for act in actions:
+                if act.kind == ActionKind.SELECT_CARD and act.source_card_id not in ring_ids:
+                    return act
 
-        # Use burn spells & direct attacks to bring both players' LP <= 1300 (Giant Soldier ATK)
+        # Set Ring of Destruction once both players are close to lethal range (avoids extra chain passes)
+        if state.perspective_player == 0 and state.turn_player == 0 and state.phase == Phase.M1:
+            if state.self_state.lp <= 2600 and state.opponent_state.lp <= 2600:
+                set_ring = find_action(
+                    actions, kind=ActionKind.SET_SPELL_TRAP, source_card_ids=ring_ids
+                )
+                if set_ring is not None:
+                    return set_ring
+
+        # Use burn spells & P1 direct attacks to bring both players' LP into (0, 1300]
         if state.phase == Phase.M1 and state.perspective_player == state.turn_player:
-            burn = find_action(
-                actions,
-                kind=ActionKind.ACTIVATE_EFFECT,
-                source_card_ids=(19523799, 46130346),
-            )
-            if burn is not None and state.opponent_state.lp > 1300:
-                return burn
+            for bid, opp_dmg, self_dmg in (
+                (46918794, 1000, 500),
+                (19523799, 800, 0),
+                (46130346, 500, 0),
+                (76103675, 200, 0),
+            ):
+                if (
+                    state.opponent_state.lp > 1300
+                    and state.opponent_state.lp > opp_dmg
+                    and state.self_state.lp > self_dmg
+                ):
+                    burn = find_action(actions, kind=ActionKind.ACTIVATE_EFFECT, source_card_id=bid)
+                    if burn is not None:
+                        return burn
             has_mon = any(m is not None for m in state.self_state.monster_zones)
-            if not has_mon:
+            if state.perspective_player == 1 and not has_mon:
                 summon = find_action(actions, kind=ActionKind.SUMMON, source_card_id=13039848)
                 if summon is not None:
                     return summon
-            if not state.is_first_turn and has_mon and state.opponent_state.lp > 1300:
+            if (
+                state.perspective_player == 1
+                and not state.is_first_turn
+                and has_mon
+                and state.opponent_state.lp > 1300
+            ):
                 to_bp = find_action(actions, kind=ActionKind.CHANGE_PHASE, phase_target="BP_START")
                 if to_bp is not None:
                     return to_bp
@@ -483,12 +558,14 @@ def test_05_sinister_serpent_pre_errata_standby_recursion(goat_harness: DuelHarn
     p1_deck = make_legal_filler_deck(name="serpent_p1")
     step_res = goat_harness.reset([p0_deck, p1_deck], DEFAULT_RNG_SEED, starting_player=0)
 
+    serpent_ids = (CARD_SINISTER_SERPENT, CARD_SINISTER_SERPENT_GOAT)
+
     def _discard_serpent_chooser(state: PlayerState, actions: list[LegalAction]) -> LegalAction:
         # Prefer selecting Sinister Serpent when discarding (End Phase hand limit or Graceful Charity)
         if state.perspective_player == 0 and state.prompt is not None:
             if state.prompt.prompt_type == PromptType.SELECT_CARD:
                 pick_serpent = find_action(
-                    actions, kind=ActionKind.SELECT_CARD, source_card_id=CARD_SINISTER_SERPENT
+                    actions, kind=ActionKind.SELECT_CARD, source_card_ids=serpent_ids
                 )
                 if pick_serpent is not None:
                     return pick_serpent
@@ -506,7 +583,7 @@ def test_05_sinister_serpent_pre_errata_standby_recursion(goat_harness: DuelHarn
         step_res,
         lambda s, _a: (
             s.perspective_player == 0
-            and any(c.card_id == CARD_SINISTER_SERPENT for c in s.self_state.graveyard)
+            and any(c.card_id in serpent_ids for c in s.self_state.graveyard)
         ),
         chooser=_discard_serpent_chooser,
         max_steps=400,
@@ -527,7 +604,7 @@ def test_05_sinister_serpent_pre_errata_standby_recursion(goat_harness: DuelHarn
                     or find_action(
                         a,
                         kinds=(ActionKind.ACTIVATE_EFFECT, ActionKind.CHAIN_ACTIVATE),
-                        source_card_id=CARD_SINISTER_SERPENT,
+                        source_card_ids=serpent_ids,
                     )
                     is not None
                 )
@@ -538,7 +615,7 @@ def test_05_sinister_serpent_pre_errata_standby_recursion(goat_harness: DuelHarn
         accept = find_action(sp_actions, kind=ActionKind.SELECT_YES) or find_action(
             sp_actions,
             kinds=(ActionKind.ACTIVATE_EFFECT, ActionKind.CHAIN_ACTIVATE),
-            source_card_id=CARD_SINISTER_SERPENT,
+            source_card_ids=serpent_ids,
         )
         assert accept is not None
         step_res = goat_harness.step(accept.action_index)
@@ -550,7 +627,7 @@ def test_05_sinister_serpent_pre_errata_standby_recursion(goat_harness: DuelHarn
             lambda s, _a: s.perspective_player == 0 and s.turn_player == 0 and s.phase == Phase.M1,
             max_steps=40,
         )
-        assert any(c.card_id == CARD_SINISTER_SERPENT for c in m1_state.self_state.hand), (
+        assert any(c.card_id in serpent_ids for c in m1_state.self_state.hand), (
             f"Cycle {cycle + 1}: Sinister Serpent did not return to P0 hand"
         )
         assert m1_state.self_state.banished == [], (
@@ -564,7 +641,7 @@ def test_05_sinister_serpent_pre_errata_standby_recursion(goat_harness: DuelHarn
                 step_res,
                 lambda s, _a: (
                     s.perspective_player == 0
-                    and any(c.card_id == CARD_SINISTER_SERPENT for c in s.self_state.graveyard)
+                    and any(c.card_id in serpent_ids for c in s.self_state.graveyard)
                 ),
                 chooser=_discard_serpent_chooser,
                 max_steps=250,
@@ -604,18 +681,45 @@ def test_06_scapegoat_token_metamorphosis_thousand_eyes_restrict(
     )
     p1_deck = make_legal_filler_deck(
         name="goat_ter_p1",
-        required_cards=[13039848, 13039848, 13039848],  # Face-up monster target for TER equip
+        required_cards=[
+            13039848,  # Face-up monster target for TER equip
+            13039848,
+            13039848,
+            CARD_TORRENTIAL_TRIBUTE,  # Fast-effect response so TER ignition priority CL1 is observable
+        ],
     )
     step_res = goat_harness.reset([p0_deck, p1_deck], DEFAULT_RNG_SEED, starting_player=0)
 
+    scapegoat_ids = (CARD_SCAPEGOAT, CARD_SCAPEGOAT_GOAT)
+    ter_ids = (CARD_THOUSAND_EYES_RESTRICT, CARD_THOUSAND_EYES_RESTRICT_GOAT)
+    p0_keep_ids = (*scapegoat_ids, CARD_METAMORPHOSIS)
+
     def _setup_goat_combo(state: PlayerState, actions: list[LegalAction]) -> LegalAction:
-        # P0 sets Scapegoat once holding both Scapegoat and Metamorphosis (or sets Scapegoat proactively)
+        # Protect Scapegoat & Metamorphosis from End Phase hand-limit discard
+        if state.prompt is not None and state.prompt.prompt_type == PromptType.SELECT_CARD:
+            if state.perspective_player == 0:
+                for act in actions:
+                    if act.kind == ActionKind.SELECT_CARD and act.source_card_id not in p0_keep_ids:
+                        return act
+            elif state.perspective_player == 1:
+                for act in actions:
+                    if act.kind == ActionKind.SELECT_CARD and act.source_card_id != CARD_TORRENTIAL_TRIBUTE:
+                        return act
+
+        # P0 sets Scapegoat proactively
         if state.perspective_player == 0 and state.turn_player == 0 and state.phase == Phase.M1:
-            set_goat = find_action(actions, kind=ActionKind.SET_SPELL_TRAP, source_card_id=CARD_SCAPEGOAT)
+            set_goat = find_action(
+                actions, kind=ActionKind.SET_SPELL_TRAP, source_card_ids=scapegoat_ids
+            )
             if set_goat is not None:
                 return set_goat
-        # P1 summons a face-up monster so TER has a valid equip target
+        # P1 sets Torrential Tribute and summons a face-up monster so TER has a valid equip target
         if state.perspective_player == 1 and state.turn_player == 1 and state.phase == Phase.M1:
+            set_tt = find_action(
+                actions, kind=ActionKind.SET_SPELL_TRAP, source_card_id=CARD_TORRENTIAL_TRIBUTE
+            )
+            if set_tt is not None:
+                return set_tt
             has_mon = any(m is not None for m in state.self_state.monster_zones)
             if not has_mon:
                 summon = find_action(actions, kind=ActionKind.SUMMON, source_card_id=13039848)
@@ -623,7 +727,7 @@ def test_06_scapegoat_token_metamorphosis_thousand_eyes_restrict(
                     return summon
         return pick_passive_action(state, actions)
 
-    # Step 1: Activate Scapegoat during P1's End Phase while P0 holds Metamorphosis and P1 controls a monster
+    # Step 1: Activate Scapegoat during P1's End Phase while P0 holds Metamorphosis and P1 controls a monster + set TT
     step_res, _state, ep_actions = advance_until(
         goat_harness,
         step_res,
@@ -633,10 +737,11 @@ def test_06_scapegoat_token_metamorphosis_thousand_eyes_restrict(
             and s.phase == Phase.EP
             and any(c.card_id == CARD_METAMORPHOSIS for c in s.self_state.hand)
             and any(m is not None for m in s.opponent_state.monster_zones)
+            and any(st is not None for st in s.opponent_state.spell_trap_zones)
             and find_action(
                 a,
                 kinds=(ActionKind.ACTIVATE_EFFECT, ActionKind.CHAIN_ACTIVATE),
-                source_card_id=CARD_SCAPEGOAT,
+                source_card_ids=scapegoat_ids,
             )
             is not None
         ),
@@ -646,7 +751,7 @@ def test_06_scapegoat_token_metamorphosis_thousand_eyes_restrict(
     goat_act = find_action(
         ep_actions,
         kinds=(ActionKind.ACTIVATE_EFFECT, ActionKind.CHAIN_ACTIVATE),
-        source_card_id=CARD_SCAPEGOAT,
+        source_card_ids=scapegoat_ids,
     )
     assert goat_act is not None
     step_res = goat_harness.step(goat_act.action_index)
@@ -671,7 +776,7 @@ def test_06_scapegoat_token_metamorphosis_thousand_eyes_restrict(
 
     def _resolve_metamorphosis(state: PlayerState, actions: list[LegalAction]) -> LegalAction:
         pick_ter = find_action(
-            actions, kind=ActionKind.SELECT_CARD, source_card_id=CARD_THOUSAND_EYES_RESTRICT
+            actions, kind=ActionKind.SELECT_CARD, source_card_ids=ter_ids
         )
         if pick_ter is not None:
             return pick_ter
@@ -687,13 +792,13 @@ def test_06_scapegoat_token_metamorphosis_thousand_eyes_restrict(
         lambda s, a: (
             s.perspective_player == 0
             and any(
-                m is not None and m.card_id == CARD_THOUSAND_EYES_RESTRICT
+                m is not None and m.card_id in ter_ids
                 for m in s.self_state.monster_zones
             )
             and find_action(
                 a,
                 kinds=(ActionKind.ACTIVATE_EFFECT, ActionKind.CHAIN_ACTIVATE),
-                source_card_id=CARD_THOUSAND_EYES_RESTRICT,
+                source_card_ids=ter_ids,
             )
             is not None
         ),
@@ -709,7 +814,7 @@ def test_06_scapegoat_token_metamorphosis_thousand_eyes_restrict(
     ter_eff = find_action(
         ter_actions,
         kinds=(ActionKind.ACTIVATE_EFFECT, ActionKind.CHAIN_ACTIVATE),
-        source_card_id=CARD_THOUSAND_EYES_RESTRICT,
+        source_card_ids=ter_ids,
     )
     assert ter_eff is not None
     step_res = goat_harness.step(ter_eff.action_index)
@@ -723,7 +828,7 @@ def test_06_scapegoat_token_metamorphosis_thousand_eyes_restrict(
         max_steps=20,
     )
     assert cl1_state.chain_stack[0].chain_index == 1
-    assert cl1_state.chain_stack[0].card_id == CARD_THOUSAND_EYES_RESTRICT
+    assert cl1_state.chain_stack[0].card_id in ter_ids
     assert len(cl1_state.chain_stack[0].target_instance_ids) >= 1
 
     # Finish resolving chain and confirm opponent's monster is equipped to TER
@@ -736,7 +841,7 @@ def test_06_scapegoat_token_metamorphosis_thousand_eyes_restrict(
     ter_inst = next(
         m
         for m in final_state.self_state.monster_zones
-        if m is not None and m.card_id == CARD_THOUSAND_EYES_RESTRICT
+        if m is not None and m.card_id in ter_ids
     )
     equipped = [
         st

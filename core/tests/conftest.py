@@ -59,12 +59,16 @@ CARD_SANGAN_GOAT: int = 504700178
 CARD_RING_OF_DESTRUCTION: int = 83555666
 CARD_RING_OF_DESTRUCTION_ALT: int = 511000824
 CARD_SINISTER_SERPENT: int = 8131171
+CARD_SINISTER_SERPENT_GOAT: int = 511000818
 CARD_SCAPEGOAT: int = 73915051
+CARD_SCAPEGOAT_GOAT: int = 504700123
 CARD_METAMORPHOSIS: int = 46411259
 CARD_THOUSAND_EYES_RESTRICT: int = 63519819
+CARD_THOUSAND_EYES_RESTRICT_GOAT: int = 504700102
 
 # Supporting verified GOAT staples / smoke-test interaction cards
 CARD_BOTTOMLESS_TRAP_HOLE: int = 29401950
+CARD_BOTTOMLESS_TRAP_HOLE_GOAT: int = 504700052
 CARD_TORRENTIAL_TRIBUTE: int = 53582587
 CARD_NIGHT_ASSAILANT_GOAT: int = 16226796
 CARD_CYBER_JAR_GOAT: int = 504700188
@@ -98,23 +102,23 @@ GOAT_LEGAL_FILLER_CARDS: tuple[int, ...] = (
     23424603,  # Wasteland (Field Spell)
 )
 
-# Strictly LOB..TLM verified Fusion IDs for >15-card Unlimited Fusion Deck tests
+# Strictly LOB..TLM verified GOAT-legal Fusion IDs for >15-card Unlimited Fusion Deck tests
 GOAT_UNLIMITED_FUSION_SAMPLE_IDS: tuple[int, ...] = (
-    63519819,  # Thousand-Eyes Restrict
-    5628232,   # Dark Balter the Terrible
-    19230407,  # Ryu Senshi
-    10209545,  # Fiend Skull Dragon
-    82003859,  # Dark Blade the Dragon Knight
-    64788463,  # Gatling Dragon
-    99267150,  # King Dragun
-    88819587,  # Reaper on the Nightmare
-    42193638,  # Ojama King
-    12652643,  # Master of Oz
-    77121851,  # Flame Ghost (LOB)
-    81210420,  # Magical Ghost / classic Fusion slot
-    16304628,  # Gaia the Dragon Champion (LOB)
-    66889139,  # Black Skull Dragon (MRD)
-    42703248,  # St. Joan (LON)
+    504700102,  # Thousand-Eyes Restrict (GOAT)
+    11901678,   # Black Skull Dragon
+    13756293,   # King Dragun
+    21175632,   # St. Joan
+    27134689,   # Master of Oz
+    35809262,   # Elemental HERO Flame Wingman
+    41462083,   # Thousand Dragon
+    1412158,    # Super Roboyarou
+    1641882,    # Fusionist
+    2504891,    # Skull Knight
+    5600127,    # Humanoid Worm Drake
+    9293977,    # Metal Dragon
+    9653271,    # Kaminari Attack
+    13722870,   # Dark Flare Knight
+    15237615,   # Empress Judge
 )
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ygo_goat_core.harness import (
     CoreNotBuiltError,
+    CppDuelHarness,
     DuelHarness,
     StepResult,
     StubDuelHarness,
@@ -85,6 +86,7 @@ __all__ = [
     "validate_structure",
     "validate_against_json_schema",
     "CoreNotBuiltError",
+    "CppDuelHarness",
     "StepResult",
     "DuelHarness",
     "StubDuelHarness",

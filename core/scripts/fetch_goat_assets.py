@@ -33,6 +33,7 @@ TYPE_EFFECT = 0x20
 
 DEFAULT_SCRIPT_SEARCH_ORDER: tuple[str, ...] = (
     "goat",
+    "pre-errata",
     "official",
     "unofficial",
     ".",
@@ -275,30 +276,53 @@ def _normalize_card_name(name: str) -> str:
     return re.sub(r"\s+", " ", cleaned).casefold()
 
 
+def sha256_target_files(repo_dir: Path, target_files: list[str]) -> str:
+    """Compute a deterministic SHA-256 digest over a repo's manifest target_files."""
+    hasher = hashlib.sha256()
+    for target in target_files:
+        target_path = repo_dir / target
+        if target_path.is_file():
+            hasher.update(f"file:{target}:{sha256_file(target_path)}\n".encode("utf-8"))
+        elif target_path.is_dir():
+            for child in sorted(p for p in target_path.rglob("*") if p.is_file()):
+                rel = child.relative_to(repo_dir).as_posix()
+                hasher.update(f"file:{rel}:{sha256_file(child)}\n".encode("utf-8"))
+    return hasher.hexdigest()
+
+
 def build_goat_id_mapping(
     lflist_path: Path,
     goat_cdb_path: Path,
     cards_cdb_path: Path,
     scripts_root: Path | None = None,
     section_prefix: str = "!2005.4 GOAT",
+    unofficial_cdb_path: Path | None = None,
 ) -> dict[str, Any]:
     """Build deterministic official .ydk passcode -> GOAT pre-errata ID mapping.
 
     Pipeline (verified in docs/phase0/goat_rules_and_assets.md):
       1. Parse GOAT.lflist.conf (!2005.4 GOAT $whitelist) -> authoritative (goat_id, limit).
-      2. Query goat-entries.cdb (datas.alias != 0) filtered to IDs in GOAT.lflist.conf
-         -> exact official_passcode -> goat_id entries.
-      3. Cross-check remaining non-official IDs (e.g. 16226796, 511xxxxxx) via
-         texts.name join against cards.cdb.
+      2. Query goat-entries.cdb (and optional cards-unofficial.cdb for legacy pre-errata
+         IDs such as 16226796 / 511xxxxxx) where datas.alias != 0, filtered to IDs in
+         GOAT.lflist.conf -> exact official_passcode -> goat_id entries.
+      3. Cross-check remaining non-official IDs via texts.name join against cards.cdb.
       4. Optionally verify every legal non-Normal-Monster goat_id resolves a .lua script
-         under scripts_root in priority order (goat/ -> official/ -> unofficial/ -> root).
+         under scripts_root in priority order (goat/ -> pre-errata/ -> official/ ->
+         unofficial/ -> root).
     """
     banlist = parse_lflist_whitelist(lflist_path, section_prefix=section_prefix)
     base_cards = _read_cdb_cards(cards_cdb_path)
+    unofficial_cards = (
+        _read_cdb_cards(unofficial_cdb_path)
+        if (unofficial_cdb_path is not None and unofficial_cdb_path.is_file())
+        else {}
+    )
     goat_cards = _read_cdb_cards(goat_cdb_path)
 
-    # Combined view mirrors OCG_DataReader overlay order: cards.cdb then goat-entries.cdb
+    # Combined view mirrors OCG_DataReader overlay order:
+    # cards.cdb -> cards-unofficial.cdb -> goat-entries.cdb
     merged_cards: dict[int, dict[str, Any]] = dict(base_cards)
+    merged_cards.update(unofficial_cards)
     merged_cards.update(goat_cards)
 
     # Name -> official ID index from cards.cdb (prefer entries with alias == 0)
@@ -315,32 +339,40 @@ def build_goat_id_mapping(
     mapping_sources: dict[int, str] = {}
     unresolved_ids: list[int] = []
 
-    # Step 2: Authoritative datas.alias links from goat-entries.cdb
+    # Step 2: Authoritative datas.alias links from goat-entries.cdb & cards-unofficial.cdb
     for goat_id in sorted(banlist.keys()):
         goat_meta = goat_cards.get(goat_id)
         if goat_meta is not None and goat_meta["alias"] != 0:
             official_id = goat_meta["alias"]
-            official_to_goat[official_id] = goat_id
+            official_to_goat.setdefault(official_id, goat_id)
             goat_to_official[goat_id] = official_id
             mapping_sources[goat_id] = "goat_cdb_alias"
+            continue
+
+        unoff_meta = unofficial_cards.get(goat_id)
+        if unoff_meta is not None and unoff_meta["alias"] != 0:
+            official_id = unoff_meta["alias"]
+            official_to_goat.setdefault(official_id, goat_id)
+            goat_to_official[goat_id] = official_id
+            mapping_sources[goat_id] = "unofficial_cdb_alias"
 
     # Step 3: Direct identity in cards.cdb or texts.name fallback join
     for goat_id in sorted(banlist.keys()):
         if goat_id in goat_to_official:
             continue
         if goat_id in base_cards:
-            # Official passcode is directly used in GOAT whitelist (e.g. 8131171 Sinister Serpent)
+            # Official passcode is directly used in GOAT whitelist
             official_to_goat.setdefault(goat_id, goat_id)
             goat_to_official[goat_id] = goat_id
             mapping_sources[goat_id] = "direct_official"
             continue
 
-        goat_meta = goat_cards.get(goat_id)
-        if goat_meta is not None and goat_meta["name"]:
-            candidates = official_by_name.get(_normalize_card_name(goat_meta["name"]), [])
+        overlay_meta = goat_cards.get(goat_id) or unofficial_cards.get(goat_id)
+        if overlay_meta is not None and overlay_meta["name"]:
+            candidates = official_by_name.get(_normalize_card_name(overlay_meta["name"]), [])
             if len(candidates) == 1:
                 official_id = candidates[0]
-                official_to_goat[official_id] = goat_id
+                official_to_goat.setdefault(official_id, goat_id)
                 goat_to_official[goat_id] = official_id
                 mapping_sources[goat_id] = "texts_name_join"
                 continue
@@ -366,17 +398,22 @@ def build_goat_id_mapping(
     legal_count = sum(1 for lim in banlist.values() if lim > 0)
     forbidden_count = sum(1 for lim in banlist.values() if lim == 0)
 
+    sources_meta: dict[str, str] = {
+        "lflist": str(lflist_path.name),
+        "lflist_sha256": sha256_file(lflist_path),
+        "goat_cdb": str(goat_cdb_path.name),
+        "goat_cdb_sha256": sha256_file(goat_cdb_path),
+        "cards_cdb": str(cards_cdb_path.name),
+        "cards_cdb_sha256": sha256_file(cards_cdb_path),
+    }
+    if unofficial_cdb_path is not None and unofficial_cdb_path.is_file():
+        sources_meta["unofficial_cdb"] = str(unofficial_cdb_path.name)
+        sources_meta["unofficial_cdb_sha256"] = sha256_file(unofficial_cdb_path)
+
     return {
         "schema_version": "0.1.0",
         "format_id": "goat_2005_04",
-        "sources": {
-            "lflist": str(lflist_path.name),
-            "lflist_sha256": sha256_file(lflist_path),
-            "goat_cdb": str(goat_cdb_path.name),
-            "goat_cdb_sha256": sha256_file(goat_cdb_path),
-            "cards_cdb": str(cards_cdb_path.name),
-            "cards_cdb_sha256": sha256_file(cards_cdb_path),
-        },
+        "sources": sources_meta,
         "banlist": {str(k): banlist[k] for k in sorted(banlist.keys())},
         "official_to_goat": {
             str(k): official_to_goat[k] for k in sorted(official_to_goat.keys())
@@ -503,6 +540,15 @@ def verify_assets(
                     f"Commit mismatch in {name}: expected {pinned}, got {proc.stdout.strip()}"
                 )
 
+        expected_sha = entry.get("sha256")
+        if expected_sha:
+            target_files = [str(t) for t in entry.get("target_files", [])]
+            actual_sha = sha256_target_files(dest, target_files)
+            if actual_sha != str(expected_sha):
+                issues.append(
+                    f"Target-files SHA-256 mismatch in {name}: expected {expected_sha}, got {actual_sha}"
+                )
+
     for artifact in manifest.get("generated_artifacts", []):
         art_name = str(artifact.get("name", ""))
         art_path = (
@@ -599,6 +645,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Override path to cards.cdb for --build-id-map.",
     )
     parser.add_argument(
+        "--unofficial-cdb",
+        type=Path,
+        default=None,
+        help="Override path to cards-unofficial.cdb for --build-id-map.",
+    )
+    parser.add_argument(
         "--scripts-dir",
         type=Path,
         default=None,
@@ -638,16 +690,19 @@ def main(argv: list[str] | None = None) -> int:
         lflist_path = args.lflist or (assets_dir / "LFLists" / "GOAT.lflist.conf")
         goat_cdb_path = args.goat_cdb or (assets_dir / "BabelCDB" / "goat-entries.cdb")
         cards_cdb_path = args.cards_cdb or (assets_dir / "BabelCDB" / "cards.cdb")
+        default_unoff = assets_dir / "BabelCDB" / "cards-unofficial.cdb"
+        unofficial_cdb_path = args.unofficial_cdb or (default_unoff if default_unoff.is_file() else None)
         scripts_dir = args.scripts_dir or (assets_dir / "CardScripts")
         scripts_root = scripts_dir if scripts_dir.is_dir() else None
 
         if args.dry_run:
             print("[dry-run] Would build deterministic GOAT ID map:")
-            print(f"  lflist:      {lflist_path}")
-            print(f"  goat_cdb:    {goat_cdb_path}")
-            print(f"  cards_cdb:   {cards_cdb_path}")
-            print(f"  scripts_dir: {scripts_root or '(not found; script check skipped)'}")
-            print(f"  output:      {id_map_out}")
+            print(f"  lflist:         {lflist_path}")
+            print(f"  goat_cdb:       {goat_cdb_path}")
+            print(f"  unofficial_cdb: {unofficial_cdb_path or '(not found)'}")
+            print(f"  cards_cdb:      {cards_cdb_path}")
+            print(f"  scripts_dir:    {scripts_root or '(not found; script check skipped)'}")
+            print(f"  output:         {id_map_out}")
             return 0
 
         for label, req_path in (
@@ -664,6 +719,7 @@ def main(argv: list[str] | None = None) -> int:
             goat_cdb_path=goat_cdb_path,
             cards_cdb_path=cards_cdb_path,
             scripts_root=scripts_root,
+            unofficial_cdb_path=unofficial_cdb_path,
         )
         id_map_out.parent.mkdir(parents=True, exist_ok=True)
         id_map_out.write_text(json.dumps(mapping, indent=2, sort_keys=False) + "\n", encoding="utf-8")

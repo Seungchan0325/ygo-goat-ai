@@ -1332,11 +1332,16 @@ class TestGoatConfigAndAssetsPipeline(unittest.TestCase):
 
 
 class TestStubDuelHarness(unittest.TestCase):
-    """(i) Phase 0-A StubDuelHarness & create_default_harness() raise CoreNotBuiltError."""
+    """(i) StubDuelHarness always raises CoreNotBuiltError; default harness tracks build state."""
 
     def test_i_stub_and_default_harness_raise_core_not_built(self) -> None:
-        with self.assertRaises(CoreNotBuiltError):
-            create_default_harness()
+        has_native_core = importlib.util.find_spec("ygo_goat_core._ygo_goat_core") is not None
+        if has_native_core:
+            harness = create_default_harness()
+            self.assertIsNotNone(harness)
+        else:
+            with self.assertRaises(CoreNotBuiltError):
+                create_default_harness()
 
         stub = StubDuelHarness()
         decks = [make_legal_filler_deck(name="p0"), make_legal_filler_deck(name="p1")]
